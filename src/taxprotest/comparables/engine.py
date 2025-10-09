@@ -2,7 +2,8 @@ from __future__ import annotations
 import sqlite3
 import math
 from itertools import product
-from typing import Dict, Any, List, Optional, Tuple, Iterable, Callable
+from pathlib import Path
+from typing import Dict, Any, List, Optional, Tuple
 
 from .stats import compute_pricing_stats
 from .scoring import compute_score
@@ -41,11 +42,14 @@ def _cache_set(key: tuple, value: dict):
     if len(_CACHE) > CACHE_MAX_ENTRIES:
         _CACHE.pop()
 
-DB_PATH = None  # Will be set by application using set_db_path
+DB_PATH: Path | None = None  # Will be set by application using set_db_path
 
-def set_db_path(path: str) -> None:
+
+def set_db_path(path: str | Path) -> None:
+    """Explicitly configure the comparables engine database location."""
+
     global DB_PATH
-    DB_PATH = path
+    DB_PATH = Path(path)
 
 # Helper numeric conversions
 
@@ -84,12 +88,18 @@ def find_comps(
     max_radius: float | None = None,
 ) -> Dict[str, Any]:
     if DB_PATH is None:
-        import os
-        from pathlib import Path
-        DB_PATH_local = Path(os.path.abspath(os.path.dirname(__file__))).parent / 'data' / 'database.sqlite'
+        try:
+            repo_root = Path(__file__).resolve().parents[3]
+        except IndexError:  # pragma: no cover - defensive fallback
+            repo_root = Path(__file__).resolve().parent
+        DB_PATH_local = repo_root / "data" / "database.sqlite"
     else:
         DB_PATH_local = DB_PATH
-    conn = sqlite3.connect(DB_PATH_local)
+
+    if not DB_PATH_local.exists():
+        raise FileNotFoundError(f"Comparables database not found at {DB_PATH_local}")
+
+    conn = sqlite3.connect(str(DB_PATH_local))
     cur = conn.cursor()
     try:
         # Load subject row
